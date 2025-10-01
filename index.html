@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Hacker Terminal Simulator</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    :root{
+      --bg:#041014;
+      --panel:#001210;
+      --text:#00ff88;
+      --muted:#0fbf8f88;
+      --accent:#00ffd5;
+      --glass: rgba(255,255,255,0.03);
+      --mono: "Courier New", Courier, monospace;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%; margin:0; font-family:var(--mono); background:
+      radial-gradient(1000px 500px at 10% 10%, rgba(0,255,150,0.02), transparent),
+      var(--bg); color:var(--text)}
+    .wrap{max-width:900px;margin:40px auto;padding:20px}
+    .term {
+      background: linear-gradient(180deg, rgba(0,0,0,0.45), rgba(0,0,0,0.25));
+      border-radius:12px;
+      padding:16px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.6);
+      border:1px solid rgba(0,255,160,0.06);
+    }
+    .header {
+      display:flex;align-items:center;gap:12px;margin-bottom:12px;
+    }
+    .dots{
+      display:flex;gap:6px;
+    }
+    .dot{
+      width:12px;height:12px;border-radius:50%;
+      background:linear-gradient(180deg,#0f0,#070);
+      box-shadow:0 0 6px rgba(0,255,150,0.25) inset;
+      border:1px solid rgba(255,255,255,0.03)
+    }
+    .title {flex:1;color:var(--muted); font-size:14px}
+    .screen{
+      background: linear-gradient(180deg, rgba(0,0,0,0.25), rgba(0,0,0,0.12));
+      padding:14px;
+      height:420px;
+      overflow:auto;
+      border-radius:8px;
+      border:1px solid rgba(0,255,160,0.03);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.02);
+    }
+    .line{white-space:pre-wrap; word-break:break-word; margin:6px 0; color:var(--text)}
+    .muted{color:var(--muted); font-size:13px}
+    .prompt{
+      display:flex;gap:8px;align-items:flex-start;margin-top:8px;
+    }
+    .prompt .prefix{color:var(--accent); min-width:120px}
+    .inputWrap{
+      flex:1; display:flex; gap:8px;
+    }
+    input.command{
+      flex:1; background:transparent; border:1px solid rgba(255,255,255,0.04);
+      padding:8px 10px; color:var(--text); border-radius:6px;
+      outline:none; font-family:var(--mono); font-size:14px;
+    }
+    button.btn{
+      background:linear-gradient(180deg,#003c2a,#00261c);
+      color:var(--text); border:none; padding:8px 12px; border-radius:6px;
+      cursor:pointer; font-family:var(--mono);
+    }
+    .prog{
+      background: rgba(255,255,255,0.03); height:14px; border-radius:8px; overflow:hidden;
+      margin-top:6px; width:100%;
+    }
+    .bar{
+      height:100%; width:0%; background: linear-gradient(90deg,#00ffb3,#00a57f);
+      display:block;
+    }
+    .chip{display:inline-block;padding:4px 8px;border-radius:999px;background:var(--glass);color:var(--muted);font-size:12px;margin-left:8px}
+    .small{font-size:13px}
+    .fancy {
+      color: #00ffd5;
+      text-shadow: 0 0 8px rgba(0,255,200,0.12);
+      font-weight:700;
+    }
+    .blink { animation: blink 1s steps(2,start) infinite; }
+    @keyframes blink { to { visibility: hidden; } }
+    .footer{margin-top:10px;color:var(--muted); font-size:13px; display:flex;justify-content:space-between;align-items:center}
+    a.link{color:var(--accent); text-decoration:none}
+    .fake-file{color:#b7ffd5}
+    /* scroll style */
+    .screen::-webkit-scrollbar{height:8px;width:10px}
+    .screen::-webkit-scrollbar-thumb{background:#032; border-radius:20px}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="term" aria-live="polite">
+      <div class="header">
+        <div class="dots" aria-hidden="true">
+          <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+        </div>
+        <div class="title">Hacker Terminal Simulator <span class="chip">v1.0</span></div>
+        <div class="small muted">Type <span class="fancy">help</span> for commands</div>
+      </div>
+
+      <div id="screen" class="screen" role="log"></div>
+
+      <div class="prompt">
+        <div class="prefix muted">&lt;sim@console:~$&gt;</div>
+        <div class="inputWrap">
+          <input id="cmd" class="command" autocomplete="off" placeholder="enter a command — try: help, scan, breach, clear" />
+          <button id="run" class="btn">Run</button>
+        </div>
+      </div>
+
+      <div class="footer">
+        <div class="muted">Fake terminal — harmless fun</div>
+        <div><a class="link" href="#" id="darkModeToggle">Toggle dark glow</a></div>
+      </div>
+    </div>
+  </div>
+
+<script>
+(function() {
+  const screen = document.getElementById('screen');
+  const input = document.getElementById('cmd');
+  const runBtn = document.getElementById('run');
+  const toggle = document.getElementById('darkModeToggle');
+
+  // Keep a list of fake files / hosts
+  const FAKE_FILES = {
+    'notes.txt': "Top secret notes:\n- buy coffee\n- finish demo\n- be excellent to each other",
+    'secrets.log': "REDACTED\nREDACTED\nREDACTED",
+    'todo.md': "- polish UI\n- add animation\n- ship"
+  };
+
+  const FAKE_HOSTS = [
+    {host: "saturn-core", status: "ONLINE"},
+    {host: "atlas-db", status: "DEGRADED"},
+    {host: "vault-01", status: "OFFLINE"},
+    {host: "test-net", status: "ONLINE"}
+  ];
+
+  // Utilities
+  function appendLine(text, className='line') {
+    const el = document.createElement('div');
+    el.className = className;
+    el.textContent = text;
+    screen.appendChild(el);
+    screen.scrollTop = screen.scrollHeight;
+  }
+
+  function appendHtml(html, className='line') {
+    const el = document.createElement('div');
+    el.className = className;
+    el.innerHTML = html;
+    screen.appendChild(el);
+    screen.scrollTop = screen.scrollHeight;
+  }
+
+  function typeOutput(lines, opts = {}) {
+    // lines: array of strings
+    // opts: { speed: number (ms per char), newlineDelay: ms between lines, after: fn }
+    const speed = opts.speed || 18;
+    const newline = opts.newlineDelay || 300;
+    let idx = 0;
+
+    function printLine() {
+      if (idx >= lines.length) {
+        if (opts.after) opts.after();
+        return;
+      }
+      const text = lines[idx];
+      const el = document.createElement('div');
+      el.className = 'line';
+      screen.appendChild(el);
+      screen.scrollTop = screen.scrollHeight;
+      let i = 0;
+      function step() {
+        if (i <= text.length) {
+          el.textContent = text.slice(0, i) + (i % 2 === 0 ? '' : ''); // no cursor in simulated typing
+          i++;
+          screen.scrollTop = screen.scrollHeight;
+          setTimeout(step, speed + Math.random()*10);
+        } else {
+          idx++;
+          setTimeout(printLine, newline + Math.random()*120);
+        }
+      }
+      step();
+    }
+    printLine();
+  }
+
+  function showHelp() {
+    const helpText = [
+      "Available commands:",
+      "  help       — show this help",
+      "  scan       — scan nearby hosts",
+      "  ls         — list fake files",
+      "  cat FILE   — show contents of a fake file (e.g. cat notes.txt)",
+      "  breach     — attempt dramatic breach (cosmetic)",
+      "  clear      — clear the terminal",
+      "  sudo       — try it if you dare",
+      "  joke       — tell a hacker joke"
+    ];
+    typeOutput(helpText, {speed:12});
+  }
+
+  function doScan() {
+    appendLine("Initiating network scan...");
+    const lines = FAKE_HOSTS.map(h=>`• ${h.host} — ${h.status}`);
+    setTimeout(()=> typeOutput(lines, {speed:20}), 700);
+  }
+
+  function doLs() {
+    const names = Object.keys(FAKE_FILES).map(n => `<span class="fake-file">${n}</span>`);
+    appendHtml("Files:", 'muted');
+    appendHtml(names.join('   '));
+  }
+
+  function doCat(arg) {
+    if (!arg) return appendLine("Usage: cat FILE");
+    const file = arg.trim();
+    if (FAKE_FILES[file]) {
+      typeOutput(FAKE_FILES[file].split('\n'), {speed:12});
+    } else {
+      appendLine(`cat: ${file}: No such file`);
+    }
+  }
+
+  function doBreach() {
+    appendLine("Attempting breach sequence...");
+    // progress bar simulation
+    const container = document.createElement('div');
+    container.className = 'prog';
+    const bar = document.createElement('span');
+    bar.className = 'bar';
+    container.appendChild(bar);
+    screen.appendChild(container);
+    screen.scrollTop = screen.scrollHeight;
+
+    let pct = 0;
+    const interval = setInterval(() => {
+      pct += Math.floor(3 + Math.random()*12);
+      if (pct >= 100) pct = 100;
+      bar.style.width = pct + '%';
+      if (pct >= 100) {
+        clearInterval(interval);
+        setTimeout(() => {
+          appendHtml('<span class="fancy">ACCESS GRANTED</span>');
+          appendLine("Vault contents:");
+          appendHtml(" • flagged_item_01\n • flagged_item_02\n • totally_not_a_secret", 'muted');
+        }, 400);
+      }
+    }, 160);
+  }
+
+  function doSudo() {
+    appendLine("sudo: You do not have permission to sudo in this simulation.");
+    appendLine("But nice try 😏");
+  }
+
+  function doJoke() {
+    const jokes = [
+      "Why do programmers prefer dark mode? Because light attracts bugs.",
+      "I would tell you a UDP joke, but you might not get it.",
+      "There are 10 kinds of people in the world: those who understand binary and those who don't."
+    ];
+    const j = jokes[Math.floor(Math.random()*jokes.length)];
+    appendLine(j);
+  }
+
+  function handleCommand(raw) {
+    const full = raw.trim();
+    if (!full) return;
+    appendHtml(`<span class="muted">&lt;sim@console:~$&gt; ${escapeHtml(full)}</span>`);
+    const parts = full.split(' ').filter(Boolean);
+    const cmd = parts[0].toLowerCase();
+    const arg = parts.slice(1).join(' ');
+
+    switch(cmd) {
+      case 'help': showHelp(); break;
+      case 'scan': doScan(); break;
+      case 'ls': doLs(); break;
+      case 'cat': doCat(arg); break;
+      case 'breach': doBreach(); break;
+      case 'clear': screen.innerHTML = ''; break;
+      case 'sudo': doSudo(); break;
+      case 'joke': doJoke(); break;
+      case 'hack': appendLine("Tip: try 'breach' for a dramatic demo."); break;
+      default:
+        appendLine(`${cmd}: command not found. Type 'help' for commands.`);
+    }
+  }
+
+  // small helper to prevent XSS in displayed input
+  function escapeHtml(s) {
+    return s.replace(/[&<>"']/g, function(ch) {
+      return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]);
+    });
+  }
+
+  // Event handlers
+  runBtn.addEventListener('click', () => {
+    handleCommand(input.value);
+    input.value = '';
+    input.focus();
+  });
+
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      runBtn.click();
+    } else if (e.key === 'ArrowUp') {
+      // optional: could implement history later
+    }
+  });
+
+  toggle.addEventListener('click', (e) => {
+    e.preventDefault();
+    document.body.style.background = document.body.style.background ? '' : 'radial-gradient(1200px 600px at 50% 10%, rgba(0,255,150,0.03), transparent), linear-gradient(180deg,#02060a,#041014)';
+  });
+
+  // Initial welcome
+  const welcome = [
+    "Simulated console initialized.",
+    "Note: This is a harmless visual demo. No real systems are affected.",
+    "Type 'help' to see available commands."
+  ];
+  typeOutput(welcome, {speed:18});
+
+  // Focus input
+  input.focus();
+
+})();
+</script>
+</body>
+</html>
